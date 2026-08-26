@@ -2,6 +2,7 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { expect, test } from "vitest";
+import { process as processSchemaLegacy } from "../index.js";
 
 // These declarations are unreachable from a minimal schema, but esbuild only drops them because of details that read as noise: `@__PURE__` annotations, and the `anchor()` helper in regexes.ts that exists solely because esbuild will not drop an annotated call whose argument interpolates a variable. Inlining the helper or deleting an annotation silently puts them back with no other test going red.
 //
@@ -11,7 +12,11 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const MINI = path.resolve(here, "../../../mini/index.ts");
 const CLASSIC = path.resolve(here, "../../../index.ts");
 
-async function bundle(entrypoint: string, source: string): Promise<string> {
+async function bundle(
+  entrypoint: string,
+  source: string,
+  options: { banner?: string; minify?: boolean } = {}
+): Promise<string> {
   const result = await build({
     stdin: {
       contents: source.replace("%ENTRY%", entrypoint),
@@ -19,15 +24,31 @@ async function bundle(entrypoint: string, source: string): Promise<string> {
       resolveDir: here,
     },
     bundle: true,
-    minify: true,
+    minify: options.minify ?? true,
     format: "esm",
     target: "es2020",
     treeShaking: true,
     write: false,
     logLevel: "silent",
+    ...(options.banner ? { banner: { js: options.banner } } : {}),
   });
   return result.outputFiles[0]!.text;
 }
+
+test("a lexical process polyfill does not collide with toJSONSchema", async () => {
+  const out = await bundle(
+    CLASSIC,
+    `import { z } from "%ENTRY%";
+import { toJSONSchema } from "../index.js";
+const output = toJSONSchema(z.string());
+if (output.type !== "string") throw new Error("unexpected JSON Schema");`,
+    { banner: "const process = { env: {}, browser: true };", minify: false }
+  );
+
+  expect(processSchemaLegacy).toBeTypeOf("function");
+  expect(out).not.toContain("function process(");
+  expect(() => new Function(out)()).not.toThrow();
+}, 30000);
 
 test("a minimal zod/mini schema drops the declarations it cannot reach", async () => {
   const out = await bundle(MINI, `import * as z from "%ENTRY%";\nconsole.log(z.boolean().parse(true));`);
