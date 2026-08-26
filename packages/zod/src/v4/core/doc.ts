@@ -1,13 +1,8 @@
 type ModeWriter = (doc: Doc, modes: { execution: "sync" | "async" }) => void;
 
 export class Doc {
-  args!: string[];
   content: string[] = [];
   indent = 0;
-
-  constructor(args: string[] = []) {
-    if (this) this.args = args;
-  }
 
   indented(fn: (doc: Doc) => void) {
     this.indent += 1;
@@ -33,12 +28,11 @@ export class Doc {
     }
   }
 
-  compile(): any {
+  /** Builds a function of `params` that closes over `closed`, bound to `values`. */
+  compile(params: string, closed: string[], values: unknown[]): any {
     const F = Function;
-    const args = this?.args;
     const content = this?.content ?? [``];
-    const lines = [...content.map((x) => `  ${x}`)];
-    // console.log(lines.join("\n"));
-    return new F(...args, lines.join("\n")) as any;
+    const factory = new F(...closed, `return function (${params}) {\n${content.join("\n")}\n};`);
+    return factory(...values) as any;
   }
 }

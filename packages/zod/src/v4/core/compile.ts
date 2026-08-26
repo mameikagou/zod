@@ -200,7 +200,7 @@ export function compileFastpass<T extends SomeType>(
     varCounter: 0,
   };
 
-  const doc = new Doc(["input"]);
+  const doc = new Doc();
   const outputAccessor = generateCheck(doc, ctx, schema, "input");
   doc.write(`return ${outputAccessor};`);
 
